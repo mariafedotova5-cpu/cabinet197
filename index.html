@@ -198,17 +198,27 @@
     function isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
     function durationStr(mins) { const h = Math.floor(mins / 60), m = mins % 60; return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`; }
 
+    // Вспомогательная функция для сетевых запросов с резервным прокси
+    async function safeFetch(url, options) {
+      try {
+        // 1. Пробуем прямой запрос
+        return await fetch(url, options);
+      } catch (err) {
+        console.warn('Прямой запрос не удался, пробуем прокси...', err);
+        // 2. Если не вышло, пробуем через CORS-proxy
+        const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+        return await fetch(proxyUrl, options);
+      }
+    }
+
     async function loadData() {
       try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, { headers: HEADERS });
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(`HTTP ${res.status}: ${text}`);
-        }
+        const res = await safeFetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, { headers: HEADERS });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         state.bookings = await res.json(); 
         state.error = null;
       } catch (e) { 
-        console.error('Ошибка Supabase:', e);
+        console.error('Ошибка загрузки:', e);
         state.error = e.message; 
         state.bookings = []; 
       }
@@ -216,23 +226,20 @@
 
     async function createBookingSeries(bookings) {
       for (const b of bookings) {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, { 
+        const res = await safeFetch(`${SUPABASE_URL}/rest/v1/bookings`, { 
           method: 'POST', 
           headers: HEADERS, 
           body: JSON.stringify(b) 
         });
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(`HTTP ${res.status}: ${text}`);
-        }
+        if (!res.ok) throw new Error('Ошибка сохранения на ' + b.date);
       }
     }
 
     async function deleteBooking(id, code) {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}&select=*`, { headers: HEADERS });
+      const res = await safeFetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}&select=*`, { headers: HEADERS });
       const data = await res.json();
       if (!data.length || data[0].code !== code) throw new Error('Неверный код');
-      await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, { method: 'DELETE', headers: HEADERS });
+      await safeFetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, { method: 'DELETE', headers: HEADERS });
     }
 
     const el = {
@@ -287,7 +294,7 @@
       el.dayInfoWrap.style.display = 'block';
       
       if (state.error) {
-        el.busyList.innerHTML = `<div class="msg error show">Ошибка загрузки из Supabase: ${state.error}</div>`;
+        el.busyList.innerHTML = `<div class="msg error show">Ошибка загрузки данных из базы: ${state.error}</div>`;
       } else {
         const dayBookings = state.bookings.filter(b => b.date === state.date).sort((a,b) => a.start - b.start);
 
