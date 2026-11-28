@@ -198,38 +198,15 @@
     function isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
     function durationStr(mins) { const h = Math.floor(mins / 60), m = mins % 60; return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`; }
 
-    // ==========================================
-    // МУЛЬТИ-ЗАПРОС (Обход блокировки)
-    // ==========================================
-    async function safeFetch(url, options) {
-      const proxies = [
-        url, // 1. Прямой запрос
-        `https://corsproxy.io/?${encodeURIComponent(url)}`, // 2. Прокси 1
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}` // 3. Прокси 2
-      ];
-
-      for (let i = 0; i < proxies.length; i++) {
-        try {
-          const res = await fetch(proxies[i], options);
-          if (!res.ok && i === 0) {
-             // Если прямой вернул ошибку (например, 401), пробуем дальше
-             continue;
-          }
-          if (res.ok) return res;
-        } catch (e) {
-          console.warn(`Попытка ${i + 1} не удалась:`, e.message);
-        }
-      }
-      throw new Error('Все попытки подключения исчерпаны (Сеть заблокирована)');
-    }
-
+    // Прямые запросы без прокси
     async function loadData() {
       try {
-        const res = await safeFetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, { headers: HEADERS });
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, { headers: HEADERS });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         state.bookings = await res.json(); 
         state.error = null;
       } catch (e) { 
-        console.error('Ошибка Supabase:', e);
+        console.error('Ошибка загрузки:', e);
         state.error = e.message; 
         state.bookings = []; 
       }
@@ -237,19 +214,20 @@
 
     async function createBookingSeries(bookings) {
       for (const b of bookings) {
-        await safeFetch(`${SUPABASE_URL}/rest/v1/bookings`, { 
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, { 
           method: 'POST', 
           headers: HEADERS, 
           body: JSON.stringify(b) 
         });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
       }
     }
 
     async function deleteBooking(id, code) {
-      const res = await safeFetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}&select=*`, { headers: HEADERS });
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}&select=*`, { headers: HEADERS });
       const data = await res.json();
       if (!data.length || data[0].code !== code) throw new Error('Неверный код');
-      await safeFetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, { method: 'DELETE', headers: HEADERS });
+      await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, { method: 'DELETE', headers: HEADERS });
     }
 
     const el = {
@@ -304,7 +282,7 @@
       el.dayInfoWrap.style.display = 'block';
       
       if (state.error) {
-        el.busyList.innerHTML = `<div class="msg error show">Ошибка сети: ${state.error}</div>`;
+        el.busyList.innerHTML = `<div class="msg error show">Ошибка загрузки из Supabase: ${state.error} <button onclick="location.reload()" style="margin-left:10px; padding: 2px 8px; border-radius:4px; border:none; cursor:pointer;">Обновить</button></div>`;
       } else {
         const dayBookings = state.bookings.filter(b => b.date === state.date).sort((a,b) => a.start - b.start);
 
@@ -410,7 +388,6 @@
       const isToday = state.date === getKey(now.getFullYear(), now.getMonth(), now.getDate());
       if (isToday && start < (now.getHours() * 60 + now.getMinutes())) { el.msg.textContent = 'Время в прошлом.'; el.msg.className = 'msg error show'; return; }
 
-      // Если ошибка загрузки, пропускаем проверку занятости, чтобы можно было нажать кнопку
       if (!state.error) {
         const dayBookings = state.bookings.filter(b => b.date === state.date);
         for (const b of dayBookings) {
@@ -548,3 +525,31 @@
       }
       catch (e) { el.modalMsg.textContent = e.message; el.modalMsg.className = 'msg error show'; }
       finally { el.modalConfirm.textContent = 'Отменить'; el.modalConfirm.disabled = false; }
+    };
+
+    el.prev.onclick = () => { state.m--; if (state.m < 0) { state.m = 11; state.y--; } renderCalendar(); };
+    el.next.onclick = () => { state.m++; if (state.m > 11) { state.m = 0; state.y++; } renderCalendar(); };
+
+    // Запуск
+    (async () => {
+      renderCalendar(); // Сначала рисуем календарь, чтобы он не был пустым
+      
+      await loadData(); // Пытаемся загрузить данные
+      
+      if (!state.date) {
+        const now = new Date();
+        for(let i=0; i<7; i++) { 
+          const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); 
+          if (isWeekend(d)) { 
+            state.date = getKey(d.getFullYear(), d.getMonth(), d.getDate()); 
+            break; 
+          } 
+        }
+      }
+      
+      renderCalendar(); 
+      renderDay();
+    })();
+  </script>
+</body>
+</html>
