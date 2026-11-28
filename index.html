@@ -39,7 +39,8 @@
     
     .form-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
     .form-row label { font-size: 13px; font-weight: 600; color: var(--muted); }
-    input[type="text"], select { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); font-size: 14px; background: #fff; color: var(--text); width: 100%; }
+    input[type="text"], select { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); font-size: 14px; background: #fff; color: var(--text); width: 100%; cursor: pointer; }
+    select { -webkit-appearance: none; -moz-appearance: none; appearance: none; background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; padding-right: 36px; }
     input:focus, select:focus { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
     button.btn { border: none; border-radius: 10px; padding: 12px 16px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.15s; }
     .btn-primary { background: var(--primary); color: #fff; }
@@ -113,6 +114,8 @@
 
         <div id="bookingForm" style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
           <h2>Новая бронь</h2>
+          
+          <!-- Поля выбора времени и длительности -->
           <div class="form-row">
             <label for="startSelect">Время начала</label>
             <select id="startSelect"></select>
@@ -121,6 +124,7 @@
             <label for="durationSelect">Длительность</label>
             <select id="durationSelect"></select>
           </div>
+          
           <div class="form-row">
             <label for="repeatSelect">Повторение</label>
             <select id="repeatSelect">
@@ -144,6 +148,7 @@
             </select>
           </div>
           <div class="repeat-info" id="repeatInfo"></div>
+          
           <div class="form-row">
             <label for="nameInput">Ваше имя</label>
             <input type="text" id="nameInput" maxlength="60" placeholder="Иван Иванов" />
@@ -185,21 +190,24 @@
   </div>
 
   <script>
+    // Инициализация Supabase
     const SUPABASE_URL = 'https://wzsiyaiglwlmrjawzlfx.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_VG-dBW79sG160FL1BGtbzQ_7pnoZ7uV';
     const HEADERS = { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' };
 
-    const DAY_START = 8 * 60; // 8:00
-    const DAY_END = 21 * 60; // 21:00
-    const SLOT_STEP = 15;
-    const BREAK = 15;
-    const MIN_DUR = 60;
+    // Время работы
+    const DAY_START = 8 * 60; 
+    const DAY_END = 21 * 60; 
+    const SLOT_STEP = 15; 
+    const BREAK = 15; 
+    const MIN_DUR = 60; 
     const MAX_DUR = 8 * 60;
     const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
     
     let state = { y: new Date().getFullYear(), m: new Date().getMonth(), date: null, bookings: [], error: null };
     let lastBookingInfo = null;
 
+    // DOM элементы
     const el = {
       days: document.getElementById('daysGrid'), title: document.getElementById('calendarTitle'),
       prev: document.getElementById('prevMonth'), next: document.getElementById('nextMonth'),
@@ -217,12 +225,14 @@
       modalClose: document.getElementById('cancelModalClose'), modalConfirm: document.getElementById('cancelModalConfirm')
     };
 
+    // Утилиты
     function fmt(mins) { return String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0'); }
     function getKey(y, m, d) { return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
     function isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
     function durationStr(mins) { const h = Math.floor(mins / 60), m = mins % 60; return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`; }
     function generateCode() { return Math.random().toString(36).substring(2, 8).toUpperCase(); }
 
+    // API
     async function loadData() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, { headers: HEADERS });
@@ -253,6 +263,7 @@
       await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, { method: 'DELETE', headers: HEADERS });
     }
 
+    // Рендер календаря
     function renderCalendar() {
       el.title.textContent = `${MONTHS[state.m]} ${state.y}`;
       el.days.innerHTML = '';
@@ -289,6 +300,7 @@
       }
     }
 
+    // Рендер дня
     function renderDay() {
       if (!state.date) {
         el.dayInfoWrap.style.display = 'none';
@@ -346,12 +358,13 @@
       renderForm();
     }
 
-    // ГЛАВНОЕ ИСПРАВЛЕНИЕ: Принудительное заполнение списков
+    // Рендер формы — главное исправление
     function renderForm() {
+      // Очистка
       el.startSel.innerHTML = '';
       el.durSel.innerHTML = '';
       
-      // Время начала: с 08:00 до 20:45 (чтобы бронь точно закончилась до 21:00)
+      // Заполняем список времени с 8:00 до 20:45
       for (let m = DAY_START; m < DAY_END; m += SLOT_STEP) {
         const opt = document.createElement('option');
         opt.value = m;
@@ -359,7 +372,7 @@
         el.startSel.appendChild(opt);
       }
       
-      // Длительность: от 60 мин до 480 мин с шагом 15
+      // Заполняем длительность
       for (let d = MIN_DUR; d <= MAX_DUR; d += SLOT_STEP) {
         const opt = document.createElement('option');
         opt.value = d;
@@ -367,7 +380,12 @@
         el.durSel.appendChild(opt);
       }
       
-      // Обработчики изменения (переназначаем каждый раз, чтобы не дублировались)
+      // Привязываем обработчики (сначала удаляем старые, чтобы не дублировались)
+      el.startSel.onchange = checkForm;
+      el.durSel.onchange = checkForm;
+      el.name.oninput = checkForm;
+      el.contact.oninput = checkForm;
+      
       el.repeatSel.onchange = () => {
         el.repeatCountRow.style.display = el.repeatSel.value === 'none' ? 'none' : 'flex';
         updateRepeatInfo();
@@ -375,6 +393,7 @@
       };
       el.repeatCount.onchange = () => { updateRepeatInfo(); checkForm(); };
       
+      // Проверяем форму
       checkForm();
     }
 
@@ -469,11 +488,7 @@
       el.btn.disabled = false;
     }
 
-    el.name.oninput = checkForm; 
-    el.contact.oninput = checkForm;
-    el.startSel.onchange = checkForm; 
-    el.durSel.onchange = checkForm;
-
+    // Создание брони
     el.btn.onclick = async () => {
       const start = Number(el.startSel.value);
       const dur = Number(el.durSel.value);
@@ -529,6 +544,7 @@
       }
     };
 
+    // Копирование и почта
     el.copyBtn.onclick = () => {
       const code = el.codeVal.textContent;
       navigator.clipboard.writeText(code).then(() => {
@@ -572,6 +588,7 @@
       window.location.href = `mailto:?subject=${subject}&body=${body}`;
     };
 
+    // Модальное окно
     let cancelId = null;
     window.openModal = (id, name) => { 
       cancelId = id; 
@@ -602,6 +619,7 @@
     el.prev.onclick = () => { state.m--; if (state.m < 0) { state.m = 11; state.y--; } renderCalendar(); };
     el.next.onclick = () => { state.m++; if (state.m > 11) { state.m = 0; state.y++; } renderCalendar(); };
 
+    // Инициализация
     (async () => {
       renderCalendar(); 
       await loadData();
