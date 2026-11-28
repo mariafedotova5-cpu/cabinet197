@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Бронирование кабинета 197</title>
-  
   <style>
     :root {
       --bg: #f4f6fb; --card: #ffffff; --text: #1f2937; --muted: #6b7280;
@@ -202,12 +201,16 @@
     async function loadData() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, { headers: HEADERS });
-        if (!res.ok) throw new Error('Ошибка ' + res.status);
-        state.bookings = await res.json(); state.error = null;
+        if (!res.ok) {
+          const text = await res.text();
+          throw new Error(`HTTP ${res.status}: ${text}`);
+        }
+        state.bookings = await res.json(); 
+        state.error = null;
       } catch (e) { 
-        console.error(e);
+        console.error('Ошибка Supabase:', e);
         state.error = e.message; 
-        if (!state.bookings) state.bookings = []; 
+        state.bookings = []; 
       }
     }
 
@@ -218,7 +221,10 @@
           headers: HEADERS, 
           body: JSON.stringify(b) 
         });
-        if (!res.ok) throw new Error('Ошибка сохранения брони на ' + b.date);
+        if (!res.ok) {
+          const text = await res.text();
+          throw new Error(`HTTP ${res.status}: ${text}`);
+        }
       }
     }
 
@@ -280,9 +286,8 @@
       
       el.dayInfoWrap.style.display = 'block';
       
-      // Показываем ошибку сети, если есть, но форму рисуем!
       if (state.error) {
-        el.busyList.innerHTML = `<div class="msg error show">Ошибка сети: ${state.error}</div>`;
+        el.busyList.innerHTML = `<div class="msg error show">Ошибка загрузки из Supabase: ${state.error}</div>`;
       } else {
         const dayBookings = state.bookings.filter(b => b.date === state.date).sort((a,b) => a.start - b.start);
 
@@ -388,7 +393,6 @@
       const isToday = state.date === getKey(now.getFullYear(), now.getMonth(), now.getDate());
       if (isToday && start < (now.getHours() * 60 + now.getMinutes())) { el.msg.textContent = 'Время в прошлом.'; el.msg.className = 'msg error show'; return; }
 
-      // Если данные не загрузились (ошибка сети), пропускаем проверку пересечений
       if (!state.error) {
         const dayBookings = state.bookings.filter(b => b.date === state.date);
         for (const b of dayBookings) {
