@@ -75,7 +75,6 @@
     .btn-secondary:hover { background: #e5e7eb; }
     footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px 16px 30px; }
     
-    /* Новые стили для повторяющихся броней */
     .repeat-info { font-size: 12px; color: var(--muted); margin-top: 6px; padding: 8px; background: #fef3c7; border-radius: 8px; border: 1px solid #fde68a; }
     .repeat-info:empty { display: none; }
     .series-badge { display: inline-block; background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; }
@@ -186,6 +185,7 @@
   </div>
 
   <script>
+    // Инициализация Supabase
     const SUPABASE_URL = 'https://wzsiyaiglwlmrjawzlfx.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_VG-dBW79sG160FL1BGtbzQ_7pnoZ7uV';
     const HEADERS = { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' };
@@ -193,20 +193,36 @@
     const DAY_START = 9 * 60, DAY_END = 21 * 60, SLOT_STEP = 15, BREAK = 15, MIN_DUR = 60, MAX_DUR = 8 * 60;
     const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
     
+    // Безопасное состояние
     let state = { y: new Date().getFullYear(), m: new Date().getMonth(), date: null, bookings: [], error: null };
     let lastBookingInfo = null;
 
+    // Ссылки на DOM элементы
+    const el = {
+      days: document.getElementById('daysGrid'), title: document.getElementById('calendarTitle'),
+      prev: document.getElementById('prevMonth'), next: document.getElementById('nextMonth'),
+      dayTitle: document.getElementById('selectedDayTitle'), dayInfoWrap: document.getElementById('dayInfoWrap'),
+      busyList: document.getElementById('busyList'), freeList: document.getElementById('freeList'),
+      startSel: document.getElementById('startSelect'), durSel: document.getElementById('durationSelect'),
+      repeatSel: document.getElementById('repeatSelect'), repeatCount: document.getElementById('repeatCount'),
+      repeatCountRow: document.getElementById('repeatCountRow'), repeatInfo: document.getElementById('repeatInfo'),
+      name: document.getElementById('nameInput'), contact: document.getElementById('contactInput'),
+      msg: document.getElementById('formMsg'), btn: document.getElementById('bookBtn'),
+      codeBox: document.getElementById('codeBox'), codeVal: document.getElementById('codeValue'),
+      copyBtn: document.getElementById('copyBtn'), emailBtn: document.getElementById('emailBtn'),
+      modal: document.getElementById('cancelModal'), modalText: document.getElementById('cancelModalText'),
+      modalInput: document.getElementById('cancelCodeInput'), modalMsg: document.getElementById('cancelMsg'),
+      modalClose: document.getElementById('cancelModalClose'), modalConfirm: document.getElementById('cancelModalConfirm')
+    };
+
+    // Утилиты
     function fmt(mins) { return String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0'); }
     function getKey(y, m, d) { return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
     function isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
     function durationStr(mins) { const h = Math.floor(mins / 60), m = mins % 60; return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`; }
+    function generateCode() { return Math.random().toString(36).substring(2, 8).toUpperCase(); }
 
-    // Генерация кода брони
-    function generateCode() {
-      return Math.random().toString(36).substring(2, 8).toUpperCase();
-    }
-
-    // Генерация серии дат для повторяющихся броней
+    // Генерация повторяющихся дат
     function generateRepeatDates(baseDate, repeatType, count) {
       const dates = [baseDate];
       const [y, m, d] = baseDate.split('-').map(Number);
@@ -221,32 +237,29 @@
         } else if (repeatType === 'monthly') {
           next.setMonth(base.getMonth() + i);
         }
-        const key = getKey(next.getFullYear(), next.getMonth(), next.getDate());
-        dates.push(key);
+        dates.push(getKey(next.getFullYear(), next.getMonth(), next.getDate()));
       }
       return dates;
     }
 
-    // Проверка, что дата является выходным
     function isWeekendKey(dateKey) {
       const [y, m, d] = dateKey.split('-').map(Number);
       return isWeekend(new Date(y, m - 1, d));
     }
 
+    // API запросы
     async function loadData() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, { headers: HEADERS });
         if (!res.ok) throw new Error('Ошибка ' + res.status);
         state.bookings = await res.json(); state.error = null;
-      } catch (e) { state.error = e.message; state.bookings = []; }
+      } catch (e) { 
+        console.error(e);
+        state.error = e.message; 
+        state.bookings = []; 
+      }
     }
 
-    async function createBooking(b) {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, { method: 'POST', headers: HEADERS, body: JSON.stringify(b) });
-      if (!res.ok) throw new Error('Ошибка сохранения');
-    }
-
-    // Создание серии броней
     async function createBookingSeries(bookings) {
       for (const b of bookings) {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, { 
@@ -265,23 +278,7 @@
       await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, { method: 'DELETE', headers: HEADERS });
     }
 
-    const el = {
-      days: document.getElementById('daysGrid'), title: document.getElementById('calendarTitle'),
-      prev: document.getElementById('prevMonth'), next: document.getElementById('nextMonth'),
-      dayTitle: document.getElementById('selectedDayTitle'), dayInfoWrap: document.getElementById('dayInfoWrap'),
-      busyList: document.getElementById('busyList'), freeList: document.getElementById('freeList'),
-      startSel: document.getElementById('startSelect'), durSel: document.getElementById('durationSelect'),
-      repeatSel: document.getElementById('repeatSelect'), repeatCount: document.getElementById('repeatCount'),
-      repeatCountRow: document.getElementById('repeatCountRow'), repeatInfo: document.getElementById('repeatInfo'),
-      name: document.getElementById('nameInput'), contact: document.getElementById('contactInput'),
-      msg: document.getElementById('formMsg'), btn: document.getElementById('bookBtn'),
-      codeBox: document.getElementById('codeBox'), codeVal: document.getElementById('codeValue'),
-      copyBtn: document.getElementById('copyBtn'), emailBtn: document.getElementById('emailBtn'),
-      modal: document.getElementById('cancelModal'), modalText: document.getElementById('cancelModalText'),
-      modalInput: document.getElementById('cancelCodeInput'), modalMsg: document.getElementById('cancelMsg'),
-      modalClose: document.getElementById('cancelModalClose'), modalConfirm: document.getElementById('cancelModalConfirm')
-    };
-
+    // Рендеринг календаря
     function renderCalendar() {
       el.title.textContent = `${MONTHS[state.m]} ${state.y}`;
       el.days.innerHTML = '';
@@ -289,6 +286,7 @@
       let lead = first.getDay() - 1; if (lead < 0) lead = 6;
       const total = new Date(state.y, state.m + 1, 0).getDate();
       const today = new Date(); today.setHours(0,0,0,0);
+      
       for (let i = 0; i < lead; i++) el.days.innerHTML += `<div class="day empty"></div>`;
       const bookedDates = new Set(state.bookings.map(b => b.date));
 
@@ -304,29 +302,58 @@
 
         const div = document.createElement('div');
         div.className = cls; div.textContent = d;
-        if (isW && !isPast) div.onclick = () => { state.date = key; el.codeBox.style.display = 'none'; renderCalendar(); renderDay(); };
+        if (isW && !isPast) {
+          div.onclick = () => { 
+            state.date = key; 
+            el.codeBox.style.display = 'none'; 
+            el.msg.className = 'msg';
+            renderCalendar(); 
+            renderDay(); 
+          };
+        }
         el.days.appendChild(div);
       }
     }
 
+    // Рендеринг дня
     function renderDay() {
-      if (!state.date) return;
+      if (!state.date) {
+        el.dayInfoWrap.style.display = 'none';
+        el.dayTitle.textContent = 'Выберите день';
+        return;
+      }
+      
       const dObj = new Date(state.date);
       el.dayTitle.textContent = `${dObj.getDay() === 6 ? 'Суббота' : 'Воскресенье'}, ${dObj.getDate()} ${MONTHS[dObj.getMonth()].toLowerCase()} ${dObj.getFullYear()}`;
-      if (state.error) { el.dayInfoWrap.style.display = 'none'; return; }
-      
       el.dayInfoWrap.style.display = 'block';
+
+      if (state.error) {
+        el.busyList.innerHTML = `<div class="msg error show">Ошибка загрузки данных: ${state.error}</div>`;
+        return;
+      }
+
       const dayBookings = state.bookings.filter(b => b.date === state.date).sort((a,b) => a.start - b.start);
 
+      // Занятое время
       el.busyList.innerHTML = '';
-      if (!dayBookings.length) el.busyList.innerHTML = '<div class="empty-state" style="color:#6b7280;font-size:14px;">Нет броней. Весь день свободен.</div>';
-      else dayBookings.forEach(b => {
-        const div = document.createElement('div'); div.className = 'list-item busy-item';
-        const seriesBadge = b.series_id ? '<span class="series-badge">серия</span>' : '';
-        div.innerHTML = `<div><div class="b-name">${fmt(b.start)}–${fmt(b.end)} (${b.name})${seriesBadge}</div><div class="b-meta">${b.contact}</div></div><button class="btn btn-danger" style="width:auto; padding: 6px 10px; font-size: 12px;" onclick="openModal('${b.id}', '${b.name}', ${b.series_id ? `'${b.series_id}'` : 'null'})">Отменить</button>`;
-        el.busyList.appendChild(div);
-      });
+      if (!dayBookings.length) {
+        el.busyList.innerHTML = '<div style="color:#6b7280;font-size:14px;">Нет броней. Весь день свободен.</div>';
+      } else {
+        dayBookings.forEach(b => {
+          const div = document.createElement('div'); div.className = 'list-item busy-item';
+          const seriesBadge = b.series_id ? '<span class="series-badge">серия</span>' : '';
+          div.innerHTML = `
+            <div>
+              <div class="b-name">${fmt(b.start)}–${fmt(b.end)} (${b.name})${seriesBadge}</div>
+              <div class="b-meta">${b.contact}</div>
+            </div>
+            <button class="btn btn-danger" style="width:auto; padding: 6px 10px; font-size: 12px;" onclick="openModal('${b.id}', '${b.name}')">Отменить</button>
+          `;
+          el.busyList.appendChild(div);
+        });
+      }
 
+      // Свободные окна
       el.freeList.innerHTML = '';
       let currentStart = DAY_START, hasFree = false;
       dayBookings.forEach(b => {
@@ -343,29 +370,29 @@
         hasFree = true;
         el.freeList.innerHTML += `<div class="list-item free-item"><div class="b-name">${fmt(currentStart)}–${fmt(DAY_END)}</div></div>`;
       }
-      if (!hasFree) el.freeList.innerHTML = '<div class="empty-state" style="color:#6b7280;font-size:14px;">Свободных окон нет.</div>';
+      if (!hasFree) el.freeList.innerHTML = '<div style="color:#6b7280;font-size:14px;">Свободных окон нет.</div>';
 
       renderForm();
     }
 
+    // Рендеринг формы
     function renderForm() {
       el.startSel.innerHTML = '';
       for (let m = DAY_START; m < DAY_END; m += SLOT_STEP) el.startSel.innerHTML += `<option value="${m}">${fmt(m)}</option>`;
       el.durSel.innerHTML = '';
       for (let d = MIN_DUR; d <= MAX_DUR; d += SLOT_STEP) el.durSel.innerHTML += `<option value="${d}">${durationStr(d)}</option>`;
       
-      el.name.oninput = checkForm; el.contact.oninput = checkForm;
-      el.startSel.onchange = checkForm; el.durSel.onchange = checkForm;
+      // Обновляем информацию о повторах при изменении полей
       el.repeatSel.onchange = () => {
         el.repeatCountRow.style.display = el.repeatSel.value === 'none' ? 'none' : 'flex';
         updateRepeatInfo();
         checkForm();
       };
       el.repeatCount.onchange = () => { updateRepeatInfo(); checkForm(); };
+      
       checkForm();
     }
 
-    // Обновление информации о повторяющихся бронях
     function updateRepeatInfo() {
       const repeatType = el.repeatSel.value;
       if (repeatType === 'none' || !state.date) {
@@ -392,10 +419,13 @@
     }
 
     function checkForm() {
-      el.msg.className = 'msg'; el.btn.disabled = true;
+      el.msg.className = 'msg'; 
+      el.btn.disabled = true;
+      
       const start = Number(el.startSel.value), dur = Number(el.durSel.value), end = start + dur;
       const name = el.name.value.trim(), contact = el.contact.value.trim();
-      if (!name || !contact) return;
+      
+      if (!name || !contact || !state.date) return;
       if (end > DAY_END) { el.msg.textContent = 'Выходит за пределы дня (до 21:00).'; el.msg.className = 'msg error show'; return; }
 
       const now = new Date();
@@ -411,15 +441,12 @@
         if (end <= b.start && end + BREAK > b.start) { el.msg.textContent = `Нужен перерыв 15 минут до ${fmt(b.start)}–${fmt(b.end)}.`; el.msg.className = 'msg error show'; return; }
       }
       
-      // Проверка повторяющихся броней на конфликты
       const repeatType = el.repeatSel.value;
       if (repeatType !== 'none') {
         const count = Number(el.repeatCount.value);
         const dates = generateRepeatDates(state.date, repeatType, count);
         for (const date of dates) {
-          if (!isWeekendKey(date)) continue; // пропускаем будни
-          if (date === state.date) continue; // текущий день уже проверен
-          
+          if (!isWeekendKey(date) || date === state.date) continue;
           const otherBookings = state.bookings.filter(b => b.date === date);
           for (const b of otherBookings) {
             if (start < b.end && end > b.start) {
@@ -433,6 +460,12 @@
       el.btn.disabled = false;
     }
 
+    // Обработчики событий
+    el.name.oninput = checkForm; 
+    el.contact.oninput = checkForm;
+    el.startSel.onchange = checkForm; 
+    el.durSel.onchange = checkForm;
+
     el.btn.onclick = async () => {
       const start = Number(el.startSel.value);
       const dur = Number(el.durSel.value);
@@ -445,7 +478,6 @@
       const seriesId = repeatType !== 'none' ? 'series_' + Date.now().toString(36) : null;
       const code = generateCode();
       
-      // Формируем список броней для создания
       let dates = [state.date];
       if (repeatType !== 'none') {
         dates = generateRepeatDates(state.date, repeatType, count).filter(d => isWeekendKey(d));
@@ -465,23 +497,10 @@
       el.btn.textContent = 'Отправка...'; el.btn.disabled = true;
       
       try {
-        if (bookings.length === 1) {
-          await createBooking(bookings[0]);
-        } else {
-          await createBookingSeries(bookings);
-        }
+        await createBookingSeries(bookings);
         await loadData();
         
-        // Сохраняем данные для кнопки "Отправить на почту"
-        lastBookingInfo = { 
-          dates: dates, 
-          start: start, 
-          end: end, 
-          code: code,
-          isSeries: repeatType !== 'none',
-          repeatType: repeatType
-        };
-        
+        lastBookingInfo = { dates, start, end, code, isSeries: repeatType !== 'none', repeatType };
         el.codeVal.textContent = code; 
         el.codeBox.style.display = 'block';
         
@@ -502,7 +521,6 @@
       }
     };
 
-    // --- Кнопки копирования и отправки на почту ---
     el.copyBtn.onclick = () => {
       const code = el.codeVal.textContent;
       navigator.clipboard.writeText(code).then(() => {
@@ -514,13 +532,9 @@
     el.emailBtn.onclick = () => {
       if (!lastBookingInfo) return;
       
-      const repeatLabel = {
-        'weekly': 'еженедельно',
-        'biweekly': 'каждые 2 недели',
-        'monthly': 'ежемесячно'
-      };
-      
+      const repeatLabel = { 'weekly': 'еженедельно', 'biweekly': 'каждые 2 недели', 'monthly': 'ежемесячно' };
       let datesStr = '';
+      
       if (lastBookingInfo.isSeries) {
         datesStr = lastBookingInfo.dates.map(d => {
           const [y, m, day] = d.split('-');
@@ -551,13 +565,9 @@
     };
 
     let cancelId = null;
-    let cancelSeriesId = null;
-    
-    window.openModal = (id, name, seriesId) => { 
+    window.openModal = (id, name) => { 
       cancelId = id; 
-      cancelSeriesId = seriesId;
-      const seriesNote = seriesId ? ' (серия)' : '';
-      el.modalText.textContent = `Отмена брони (${name})${seriesNote}. Введите код:`; 
+      el.modalText.textContent = `Отмена брони (${name}). Введите код:`; 
       el.modalInput.value = ''; 
       el.modalMsg.className = 'msg error'; 
       el.modal.classList.add('show'); 
@@ -584,13 +594,29 @@
     el.prev.onclick = () => { state.m--; if (state.m < 0) { state.m = 11; state.y--; } renderCalendar(); };
     el.next.onclick = () => { state.m++; if (state.m > 11) { state.m = 0; state.y++; } renderCalendar(); };
 
+    // Инициализация при загрузке
     (async () => {
-      renderCalendar(); await loadData();
+      // 1. Сначала рисуем календарь, чтобы интерфейс сразу появился
+      renderCalendar(); 
+      
+      // 2. Загружаем данные
+      await loadData();
+      
+      // 3. Выбираем ближайший выходной
       if (!state.date) {
         const now = new Date();
-        for(let i=0; i<7; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); if (isWeekend(d)) { state.date = getKey(d.getFullYear(), d.getMonth(), d.getDate()); break; } }
+        for(let i=0; i<7; i++) { 
+          const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); 
+          if (isWeekend(d)) { 
+            state.date = getKey(d.getFullYear(), d.getMonth(), d.getDate()); 
+            break; 
+          } 
+        }
       }
-      renderCalendar(); renderDay();
+      
+      // 4. Перерисовываем с учётом данных и выбранной даты
+      renderCalendar(); 
+      renderDay();
     })();
   </script>
 </body>
