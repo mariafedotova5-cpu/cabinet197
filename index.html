@@ -75,7 +75,6 @@
     .btn-secondary:hover { background: #e5e7eb; }
     footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px 16px 30px; }
     
-    /* Стили для повторов */
     .repeat-info { font-size: 12px; color: var(--muted); margin-top: 6px; padding: 8px; background: #fef3c7; border-radius: 8px; border: 1px solid #fde68a; }
     .repeat-info:empty { display: none; }
     .series-badge { display: inline-block; background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; }
@@ -84,7 +83,7 @@
 <body>
   <header>
     <h1>Бронирование кабинета 197</h1>
-    <p>Доступно только по субботам и воскресеньям · 09:00–21:00</p>
+    <p>Доступно только по субботам и воскресеньям · 08:00–21:00</p>
   </header>
 
   <main>
@@ -122,8 +121,6 @@
             <label for="durationSelect">Длительность</label>
             <select id="durationSelect"></select>
           </div>
-          
-          <!-- НОВЫЙ БЛОК ПОВТОРЕНИЙ -->
           <div class="form-row">
             <label for="repeatSelect">Повторение</label>
             <select id="repeatSelect">
@@ -147,8 +144,6 @@
             </select>
           </div>
           <div class="repeat-info" id="repeatInfo"></div>
-          <!-- КОНЕЦ НОВОГО БЛОКА -->
-
           <div class="form-row">
             <label for="nameInput">Ваше имя</label>
             <input type="text" id="nameInput" maxlength="60" placeholder="Иван Иванов" />
@@ -190,13 +185,13 @@
   </div>
 
   <script>
-    // Оригинальные настройки Supabase
+    // Настройки Supabase
     const SUPABASE_URL = 'https://wzsiyaiglwlmrjawzlfx.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_VG-dBW79sG160FL1BGtbzQ_7pnoZ7uV';
     const HEADERS = { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' };
 
-    // Оригинальные константы (время работы, шаг, перерыв)
-    const DAY_START = 9 * 60, DAY_END = 21 * 60, SLOT_STEP = 15, BREAK = 15, MIN_DUR = 60, MAX_DUR = 8 * 60;
+    // Константы (время работы, шаг, перерыв)
+    const DAY_START = 8 * 60, DAY_END = 21 * 60, SLOT_STEP = 15, BREAK = 15, MIN_DUR = 60, MAX_DUR = 8 * 60;
     const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
     
     let state = { y: new Date().getFullYear(), m: new Date().getMonth(), date: null, bookings: [], error: null };
@@ -207,25 +202,30 @@
     function isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
     function durationStr(mins) { const h = Math.floor(mins / 60), m = mins % 60; return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`; }
 
-    // Оригинальная загрузка данных
     async function loadData() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, { headers: HEADERS });
         if (!res.ok) throw new Error('Ошибка ' + res.status);
-        state.bookings = await res.json(); state.error = null;
+        state.bookings = await res.json(); 
+        state.error = null;
       } catch (e) { 
+        console.error('Supabase error:', e);
         state.error = e.message; 
         if (!state.bookings) state.bookings = []; 
       }
     }
 
-    // Оригинальное создание брони
-    async function createBooking(b) {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, { method: 'POST', headers: HEADERS, body: JSON.stringify(b) });
-      if (!res.ok) throw new Error('Ошибка сохранения');
+    async function createBookingSeries(bookings) {
+      for (const b of bookings) {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, { 
+          method: 'POST', 
+          headers: HEADERS, 
+          body: JSON.stringify(b) 
+        });
+        if (!res.ok) throw new Error('Ошибка сохранения');
+      }
     }
 
-    // Оригинальное удаление
     async function deleteBooking(id, code) {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}&select=*`, { headers: HEADERS });
       const data = await res.json();
@@ -250,7 +250,6 @@
       modalClose: document.getElementById('cancelModalClose'), modalConfirm: document.getElementById('cancelModalConfirm')
     };
 
-    // Оригинальный рендер календаря
     function renderCalendar() {
       el.title.textContent = `${MONTHS[state.m]} ${state.y}`;
       el.days.innerHTML = '';
@@ -273,53 +272,56 @@
 
         const div = document.createElement('div');
         div.className = cls; div.textContent = d;
-        if (isW && !isPast) div.onclick = () => { state.date = key; el.codeBox.style.display = 'none'; renderCalendar(); renderDay(); };
+        if (isW && !isPast) div.onclick = () => { state.date = key; el.codeBox.style.display = 'none'; el.msg.className='msg'; renderCalendar(); renderDay(); };
         el.days.appendChild(div);
       }
     }
 
-    // Оригинальный рендер дня
     function renderDay() {
       if (!state.date) return;
       const dObj = new Date(state.date);
       el.dayTitle.textContent = `${dObj.getDay() === 6 ? 'Суббота' : 'Воскресенье'}, ${dObj.getDate()} ${MONTHS[dObj.getMonth()].toLowerCase()} ${dObj.getFullYear()}`;
-      if (state.error) { el.dayInfoWrap.style.display = 'none'; return; }
       
+      // ВСЕГДА показываем блок с формой, даже если есть ошибка
       el.dayInfoWrap.style.display = 'block';
-      const dayBookings = state.bookings.filter(b => b.date === state.date).sort((a,b) => a.start - b.start);
+      
+      if (state.error) {
+        el.busyList.innerHTML = `<div class="msg error show">Ошибка сети: ${state.error}</div>`;
+        el.freeList.innerHTML = ''; // Очищаем
+      } else {
+        const dayBookings = state.bookings.filter(b => b.date === state.date).sort((a,b) => a.start - b.start);
 
-      el.busyList.innerHTML = '';
-      if (!dayBookings.length) el.busyList.innerHTML = '<div class="empty-state" style="color:#6b7280;font-size:14px;">Нет броней. Весь день свободен.</div>';
-      else dayBookings.forEach(b => {
-        const div = document.createElement('div'); div.className = 'list-item busy-item';
-        // Добавили метку "серия"
-        const seriesBadge = b.series_id ? '<span class="series-badge">серия</span>' : '';
-        div.innerHTML = `<div><div class="b-name">${fmt(b.start)}–${fmt(b.end)} (${b.name})${seriesBadge}</div><div class="b-meta">${b.contact}</div></div><button class="btn btn-danger" style="width:auto; padding: 6px 10px; font-size: 12px;" onclick="openModal('${b.id}', '${b.name}')">Отменить</button>`;
-        el.busyList.appendChild(div);
-      });
+        el.busyList.innerHTML = '';
+        if (!dayBookings.length) el.busyList.innerHTML = '<div class="empty-state" style="color:#6b7280;font-size:14px;">Нет броней. Весь день свободен.</div>';
+        else dayBookings.forEach(b => {
+          const div = document.createElement('div'); div.className = 'list-item busy-item';
+          const seriesBadge = b.series_id ? '<span class="series-badge">серия</span>' : '';
+          div.innerHTML = `<div><div class="b-name">${fmt(b.start)}–${fmt(b.end)} (${b.name})${seriesBadge}</div><div class="b-meta">${b.contact}</div></div><button class="btn btn-danger" style="width:auto; padding: 6px 10px; font-size: 12px;" onclick="openModal('${b.id}', '${b.name}')">Отменить</button>`;
+          el.busyList.appendChild(div);
+        });
 
-      el.freeList.innerHTML = '';
-      let currentStart = DAY_START, hasFree = false;
-      dayBookings.forEach(b => {
-        if (b.start > currentStart) {
-          let actualEnd = (b.start - BREAK > currentStart) ? b.start - BREAK : b.start;
-          if (actualEnd > currentStart) {
-            hasFree = true;
-            el.freeList.innerHTML += `<div class="list-item free-item"><div class="b-name">${fmt(currentStart)}–${fmt(actualEnd)}</div></div>`;
+        el.freeList.innerHTML = '';
+        let currentStart = DAY_START, hasFree = false;
+        dayBookings.forEach(b => {
+          if (b.start > currentStart) {
+            let actualEnd = (b.start - BREAK > currentStart) ? b.start - BREAK : b.start;
+            if (actualEnd > currentStart) {
+              hasFree = true;
+              el.freeList.innerHTML += `<div class="list-item free-item"><div class="b-name">${fmt(currentStart)}–${fmt(actualEnd)}</div></div>`;
+            }
           }
+          currentStart = b.end + BREAK;
+        });
+        if (currentStart < DAY_END) {
+          hasFree = true;
+          el.freeList.innerHTML += `<div class="list-item free-item"><div class="b-name">${fmt(currentStart)}–${fmt(DAY_END)}</div></div>`;
         }
-        currentStart = b.end + BREAK;
-      });
-      if (currentStart < DAY_END) {
-        hasFree = true;
-        el.freeList.innerHTML += `<div class="list-item free-item"><div class="b-name">${fmt(currentStart)}–${fmt(DAY_END)}</div></div>`;
+        if (!hasFree) el.freeList.innerHTML = '<div class="empty-state" style="color:#6b7280;font-size:14px;">Свободных окон нет.</div>';
       }
-      if (!hasFree) el.freeList.innerHTML = '<div class="empty-state" style="color:#6b7280;font-size:14px;">Свободных окон нет.</div>';
 
       renderForm();
     }
 
-    // Оригинальный рендер формы (просто заполняем селекты)
     function renderForm() {
       el.startSel.innerHTML = '';
       for (let m = DAY_START; m < DAY_END; m += SLOT_STEP) el.startSel.innerHTML += `<option value="${m}">${fmt(m)}</option>`;
@@ -329,7 +331,6 @@
       el.name.oninput = checkForm; el.contact.oninput = checkForm;
       el.startSel.onchange = checkForm; el.durSel.onchange = checkForm;
       
-      // Обработчики для повторов
       el.repeatSel.onchange = () => {
         el.repeatCountRow.style.display = el.repeatSel.value === 'none' ? 'none' : 'flex';
         updateRepeatInfo();
@@ -340,7 +341,6 @@
       checkForm();
     }
 
-    // --- НОВЫЕ ФУНКЦИИ ДЛЯ ПОВТОРОВ ---
     function updateRepeatInfo() {
       const repeatType = el.repeatSel.value;
       if (repeatType === 'none' || !state.date) {
@@ -389,42 +389,41 @@
       const [y, m, d] = dateKey.split('-').map(Number);
       return isWeekend(new Date(y, m - 1, d));
     }
-    // --- КОНЕЦ НОВЫХ ФУНКЦИЙ ---
 
-    // Оригинальная проверка формы + проверка повторов
     function checkForm() {
       el.msg.className = 'msg'; el.btn.disabled = true;
       const start = Number(el.startSel.value), dur = Number(el.durSel.value), end = start + dur;
       const name = el.name.value.trim(), contact = el.contact.value.trim();
-      if (!name || !contact) return;
+      if (!name || !contact || !state.date) return;
       if (end > DAY_END) { el.msg.textContent = 'Выходит за пределы дня (до 21:00).'; el.msg.className = 'msg error show'; return; }
 
       const now = new Date();
       const isToday = state.date === getKey(now.getFullYear(), now.getMonth(), now.getDate());
       if (isToday && start < (now.getHours() * 60 + now.getMinutes())) { el.msg.textContent = 'Время в прошлом.'; el.msg.className = 'msg error show'; return; }
 
-      const dayBookings = state.bookings.filter(b => b.date === state.date);
-      for (const b of dayBookings) {
-        if (start < b.end && end > b.start) { el.msg.textContent = `Пересечение с ${fmt(b.start)}–${fmt(b.end)}.`; el.msg.className = 'msg error show'; return; }
-        const same = b.name.trim().toLowerCase() === name.toLowerCase() && b.contact.trim().toLowerCase() === contact.toLowerCase();
-        if (same) continue;
-        if (start >= b.end && start < b.end + BREAK) { el.msg.textContent = `Нужен перерыв 15 минут после ${fmt(b.start)}–${fmt(b.end)}.`; el.msg.className = 'msg error show'; return; }
-        if (end <= b.start && end + BREAK > b.start) { el.msg.textContent = `Нужен перерыв 15 минут до ${fmt(b.start)}–${fmt(b.end)}.`; el.msg.className = 'msg error show'; return; }
-      }
-      
-      // Проверка конфликтов в повторяющихся датах
-      const repeatType = el.repeatSel.value;
-      if (repeatType !== 'none') {
-        const count = Number(el.repeatCount.value);
-        const dates = generateRepeatDates(state.date, repeatType, count);
-        for (const date of dates) {
-          if (!isWeekendKey(date) || date === state.date) continue; // пропускаем будни и текущий день
-          
-          const otherBookings = state.bookings.filter(b => b.date === date);
-          for (const b of otherBookings) {
-            if (start < b.end && end > b.start) {
-              el.msg.textContent = `Конфликт на ${date}: пересечение с ${fmt(b.start)}–${fmt(b.end)}.`;
-              el.msg.className = 'msg error show'; return;
+      // Пропускаем проверку конфликтов, если есть сетевая ошибка
+      if (!state.error) {
+        const dayBookings = state.bookings.filter(b => b.date === state.date);
+        for (const b of dayBookings) {
+          if (start < b.end && end > b.start) { el.msg.textContent = `Пересечение с ${fmt(b.start)}–${fmt(b.end)}.`; el.msg.className = 'msg error show'; return; }
+          const same = b.name.trim().toLowerCase() === name.toLowerCase() && b.contact.trim().toLowerCase() === contact.toLowerCase();
+          if (same) continue;
+          if (start >= b.end && start < b.end + BREAK) { el.msg.textContent = `Нужен перерыв 15 минут после ${fmt(b.start)}–${fmt(b.end)}.`; el.msg.className = 'msg error show'; return; }
+          if (end <= b.start && end + BREAK > b.start) { el.msg.textContent = `Нужен перерыв 15 минут до ${fmt(b.start)}–${fmt(b.end)}.`; el.msg.className = 'msg error show'; return; }
+        }
+
+        const repeatType = el.repeatSel.value;
+        if (repeatType !== 'none') {
+          const count = Number(el.repeatCount.value);
+          const dates = generateRepeatDates(state.date, repeatType, count);
+          for (const date of dates) {
+            if (!isWeekendKey(date) || date === state.date) continue;
+            const otherBookings = state.bookings.filter(b => b.date === date);
+            for (const b of otherBookings) {
+              if (start < b.end && end > b.start) {
+                el.msg.textContent = `Конфликт на ${date}: пересечение с ${fmt(b.start)}–${fmt(b.end)}.`;
+                el.msg.className = 'msg error show'; return;
+              }
             }
           }
         }
@@ -433,7 +432,6 @@
       el.btn.disabled = false;
     }
 
-    // Оригинальная кнопка создания брони + логика повторов
     el.btn.onclick = async () => {
       const start = Number(el.startSel.value);
       const dur = Number(el.durSel.value);
@@ -465,11 +463,8 @@
       el.btn.textContent = 'Отправка...'; el.btn.disabled = true;
       
       try {
-        // Создаем все брони по очереди
-        for (const b of bookings) {
-          await createBooking(b);
-        }
-        await loadData(); // Перезагружаем
+        await createBookingSeries(bookings);
+        await loadData();
         
         lastBookingInfo = { dates, start, end, code, isSeries: repeatType !== 'none', repeatType };
         el.codeVal.textContent = code; 
@@ -492,7 +487,6 @@
       }
     };
 
-    // Оригинальные кнопки копирования и почты
     el.copyBtn.onclick = () => {
       const code = el.codeVal.textContent;
       navigator.clipboard.writeText(code).then(() => {
@@ -504,13 +498,9 @@
     el.emailBtn.onclick = () => {
       if (!lastBookingInfo) return;
       
-      const repeatLabel = {
-        'weekly': 'еженедельно',
-        'biweekly': 'каждые 2 недели',
-        'monthly': 'ежемесячно'
-      };
-      
+      const repeatLabel = { 'weekly': 'еженедельно', 'biweekly': 'каждые 2 недели', 'monthly': 'ежемесячно' };
       let datesStr = '';
+      
       if (lastBookingInfo.isSeries) {
         datesStr = lastBookingInfo.dates.map(d => {
           const [y, m, day] = d.split('-');
@@ -540,7 +530,6 @@
       window.location.href = `mailto:?subject=${subject}&body=${body}`;
     };
 
-    // Оригинальная отмена
     let cancelId = null;
     window.openModal = (id, name) => { 
       cancelId = id; 
@@ -571,7 +560,6 @@
     el.prev.onclick = () => { state.m--; if (state.m < 0) { state.m = 11; state.y--; } renderCalendar(); };
     el.next.onclick = () => { state.m++; if (state.m > 11) { state.m = 0; state.y++; } renderCalendar(); };
 
-    // Оригинальный запуск
     (async () => {
       renderCalendar(); await loadData();
       if (!state.date) {
