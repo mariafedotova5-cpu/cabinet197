@@ -185,17 +185,15 @@
   </div>
 
   <script>
-    // Инициализация Supabase
     const SUPABASE_URL = 'https://wzsiyaiglwlmrjawzlfx.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_VG-dBW79sG160FL1BGtbzQ_7pnoZ7uV';
     const HEADERS = { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' };
 
-    // Время работы: с 8:00 до 21:00
-    const DAY_START = 8 * 60; 
-    const DAY_END = 21 * 60; 
-    const SLOT_STEP = 15; 
-    const BREAK = 15; 
-    const MIN_DUR = 60; 
+    const DAY_START = 8 * 60; // 8:00
+    const DAY_END = 21 * 60; // 21:00
+    const SLOT_STEP = 15;
+    const BREAK = 15;
+    const MIN_DUR = 60;
     const MAX_DUR = 8 * 60;
     const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
     
@@ -225,7 +223,6 @@
     function durationStr(mins) { const h = Math.floor(mins / 60), m = mins % 60; return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`; }
     function generateCode() { return Math.random().toString(36).substring(2, 8).toUpperCase(); }
 
-    // Загрузка данных
     async function loadData() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, { headers: HEADERS });
@@ -256,7 +253,6 @@
       await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, { method: 'DELETE', headers: HEADERS });
     }
 
-    // Рендер календаря
     function renderCalendar() {
       el.title.textContent = `${MONTHS[state.m]} ${state.y}`;
       el.days.innerHTML = '';
@@ -293,7 +289,6 @@
       }
     }
 
-    // Рендер выбранного дня
     function renderDay() {
       if (!state.date) {
         el.dayInfoWrap.style.display = 'none';
@@ -312,7 +307,6 @@
 
       const dayBookings = state.bookings.filter(b => b.date === state.date).sort((a,b) => a.start - b.start);
 
-      // Занятое время
       el.busyList.innerHTML = '';
       if (!dayBookings.length) {
         el.busyList.innerHTML = '<div style="color:#6b7280;font-size:14px;">Нет броней. Весь день свободен.</div>';
@@ -331,7 +325,6 @@
         });
       }
 
-      // Свободные окна (учитываем перерыв)
       el.freeList.innerHTML = '';
       let currentStart = DAY_START, hasFree = false;
       dayBookings.forEach(b => {
@@ -353,23 +346,28 @@
       renderForm();
     }
 
-    // Рендер формы (исправлено заполнение списков)
+    // ГЛАВНОЕ ИСПРАВЛЕНИЕ: Принудительное заполнение списков
     function renderForm() {
-      // Очистка
       el.startSel.innerHTML = '';
       el.durSel.innerHTML = '';
       
-      // Заполнение времени начала (с 8:00 до 20:45 с шагом 15 мин)
+      // Время начала: с 08:00 до 20:45 (чтобы бронь точно закончилась до 21:00)
       for (let m = DAY_START; m < DAY_END; m += SLOT_STEP) {
-        el.startSel.innerHTML += `<option value="${m}">${fmt(m)}</option>`;
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = fmt(m);
+        el.startSel.appendChild(opt);
       }
       
-      // Заполнение длительности (от 1 часа до 8 часов с шагом 15 мин)
+      // Длительность: от 60 мин до 480 мин с шагом 15
       for (let d = MIN_DUR; d <= MAX_DUR; d += SLOT_STEP) {
-        el.durSel.innerHTML += `<option value="${d}">${durationStr(d)}</option>`;
+        const opt = document.createElement('option');
+        opt.value = d;
+        opt.textContent = durationStr(d);
+        el.durSel.appendChild(opt);
       }
       
-      // Обработчики
+      // Обработчики изменения (переназначаем каждый раз, чтобы не дублировались)
       el.repeatSel.onchange = () => {
         el.repeatCountRow.style.display = el.repeatSel.value === 'none' ? 'none' : 'flex';
         updateRepeatInfo();
@@ -380,7 +378,6 @@
       checkForm();
     }
 
-    // Информация о повторах
     function updateRepeatInfo() {
       const repeatType = el.repeatSel.value;
       if (repeatType === 'none' || !state.date) {
@@ -406,7 +403,6 @@
       }
     }
 
-    // Генерация повторяющихся дат
     function generateRepeatDates(baseDate, repeatType, count) {
       const dates = [baseDate];
       const [y, m, d] = baseDate.split('-').map(Number);
@@ -431,7 +427,6 @@
       return isWeekend(new Date(y, m - 1, d));
     }
 
-    // Проверка формы
     function checkForm() {
       el.msg.className = 'msg'; 
       el.btn.disabled = true;
@@ -474,13 +469,11 @@
       el.btn.disabled = false;
     }
 
-    // События
     el.name.oninput = checkForm; 
     el.contact.oninput = checkForm;
     el.startSel.onchange = checkForm; 
     el.durSel.onchange = checkForm;
 
-    // Создание брони
     el.btn.onclick = async () => {
       const start = Number(el.startSel.value);
       const dur = Number(el.durSel.value);
@@ -536,7 +529,6 @@
       }
     };
 
-    // Копирование и почта
     el.copyBtn.onclick = () => {
       const code = el.codeVal.textContent;
       navigator.clipboard.writeText(code).then(() => {
@@ -580,7 +572,6 @@
       window.location.href = `mailto:?subject=${subject}&body=${body}`;
     };
 
-    // Отмена
     let cancelId = null;
     window.openModal = (id, name) => { 
       cancelId = id; 
@@ -611,7 +602,6 @@
     el.prev.onclick = () => { state.m--; if (state.m < 0) { state.m = 11; state.y--; } renderCalendar(); };
     el.next.onclick = () => { state.m++; if (state.m > 11) { state.m = 0; state.y++; } renderCalendar(); };
 
-    // Старт
     (async () => {
       renderCalendar(); 
       await loadData();
