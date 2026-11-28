@@ -74,6 +74,11 @@
     .btn-secondary { background: #f3f4f6; color: var(--text); border: 1px solid var(--border); }
     .btn-secondary:hover { background: #e5e7eb; }
     footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px 16px 30px; }
+    
+    /* Новые стили для повторяющихся броней */
+    .repeat-info { font-size: 12px; color: var(--muted); margin-top: 6px; padding: 8px; background: #fef3c7; border-radius: 8px; border: 1px solid #fde68a; }
+    .repeat-info:empty { display: none; }
+    .series-badge { display: inline-block; background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; }
   </style>
 </head>
 <body>
@@ -117,6 +122,29 @@
             <label for="durationSelect">Длительность</label>
             <select id="durationSelect"></select>
           </div>
+          <div class="form-row">
+            <label for="repeatSelect">Повторение</label>
+            <select id="repeatSelect">
+              <option value="none">Без повторения</option>
+              <option value="weekly">Каждую неделю</option>
+              <option value="biweekly">Каждые 2 недели</option>
+              <option value="monthly">Каждый месяц</option>
+            </select>
+          </div>
+          <div class="form-row" id="repeatCountRow" style="display:none;">
+            <label for="repeatCount">Количество повторов (включая текущую бронь)</label>
+            <select id="repeatCount">
+              <option value="2">2 раза</option>
+              <option value="3" selected>3 раза</option>
+              <option value="4">4 раза</option>
+              <option value="5">5 раз</option>
+              <option value="6">6 раз</option>
+              <option value="8">8 раз</option>
+              <option value="10">10 раз</option>
+              <option value="12">12 раз</option>
+            </select>
+          </div>
+          <div class="repeat-info" id="repeatInfo"></div>
           <div class="form-row">
             <label for="nameInput">Ваше имя</label>
             <input type="text" id="nameInput" maxlength="60" placeholder="Иван Иванов" />
@@ -166,12 +194,44 @@
     const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
     
     let state = { y: new Date().getFullYear(), m: new Date().getMonth(), date: null, bookings: [], error: null };
-    let lastBookingInfo = null; // Храним данные последней созданной брони для отправки на почту
+    let lastBookingInfo = null;
 
     function fmt(mins) { return String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0'); }
     function getKey(y, m, d) { return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
     function isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
     function durationStr(mins) { const h = Math.floor(mins / 60), m = mins % 60; return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`; }
+
+    // Генерация кода брони
+    function generateCode() {
+      return Math.random().toString(36).substring(2, 8).toUpperCase();
+    }
+
+    // Генерация серии дат для повторяющихся броней
+    function generateRepeatDates(baseDate, repeatType, count) {
+      const dates = [baseDate];
+      const [y, m, d] = baseDate.split('-').map(Number);
+      const base = new Date(y, m - 1, d);
+      
+      for (let i = 1; i < count; i++) {
+        let next = new Date(base);
+        if (repeatType === 'weekly') {
+          next.setDate(base.getDate() + 7 * i);
+        } else if (repeatType === 'biweekly') {
+          next.setDate(base.getDate() + 14 * i);
+        } else if (repeatType === 'monthly') {
+          next.setMonth(base.getMonth() + i);
+        }
+        const key = getKey(next.getFullYear(), next.getMonth(), next.getDate());
+        dates.push(key);
+      }
+      return dates;
+    }
+
+    // Проверка, что дата является выходным
+    function isWeekendKey(dateKey) {
+      const [y, m, d] = dateKey.split('-').map(Number);
+      return isWeekend(new Date(y, m - 1, d));
+    }
 
     async function loadData() {
       try {
@@ -184,6 +244,18 @@
     async function createBooking(b) {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, { method: 'POST', headers: HEADERS, body: JSON.stringify(b) });
       if (!res.ok) throw new Error('Ошибка сохранения');
+    }
+
+    // Создание серии броней
+    async function createBookingSeries(bookings) {
+      for (const b of bookings) {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, { 
+          method: 'POST', 
+          headers: HEADERS, 
+          body: JSON.stringify(b) 
+        });
+        if (!res.ok) throw new Error('Ошибка сохранения брони на ' + b.date);
+      }
     }
 
     async function deleteBooking(id, code) {
@@ -199,6 +271,8 @@
       dayTitle: document.getElementById('selectedDayTitle'), dayInfoWrap: document.getElementById('dayInfoWrap'),
       busyList: document.getElementById('busyList'), freeList: document.getElementById('freeList'),
       startSel: document.getElementById('startSelect'), durSel: document.getElementById('durationSelect'),
+      repeatSel: document.getElementById('repeatSelect'), repeatCount: document.getElementById('repeatCount'),
+      repeatCountRow: document.getElementById('repeatCountRow'), repeatInfo: document.getElementById('repeatInfo'),
       name: document.getElementById('nameInput'), contact: document.getElementById('contactInput'),
       msg: document.getElementById('formMsg'), btn: document.getElementById('bookBtn'),
       codeBox: document.getElementById('codeBox'), codeVal: document.getElementById('codeValue'),
@@ -248,7 +322,8 @@
       if (!dayBookings.length) el.busyList.innerHTML = '<div class="empty-state" style="color:#6b7280;font-size:14px;">Нет броней. Весь день свободен.</div>';
       else dayBookings.forEach(b => {
         const div = document.createElement('div'); div.className = 'list-item busy-item';
-        div.innerHTML = `<div><div class="b-name">${fmt(b.start)}–${fmt(b.end)} (${b.name})</div><div class="b-meta">${b.contact}</div></div><button class="btn btn-danger" style="width:auto; padding: 6px 10px; font-size: 12px;" onclick="openModal('${b.id}', '${b.name}')">Отменить</button>`;
+        const seriesBadge = b.series_id ? '<span class="series-badge">серия</span>' : '';
+        div.innerHTML = `<div><div class="b-name">${fmt(b.start)}–${fmt(b.end)} (${b.name})${seriesBadge}</div><div class="b-meta">${b.contact}</div></div><button class="btn btn-danger" style="width:auto; padding: 6px 10px; font-size: 12px;" onclick="openModal('${b.id}', '${b.name}', ${b.series_id ? `'${b.series_id}'` : 'null'})">Отменить</button>`;
         el.busyList.appendChild(div);
       });
 
@@ -281,7 +356,39 @@
       
       el.name.oninput = checkForm; el.contact.oninput = checkForm;
       el.startSel.onchange = checkForm; el.durSel.onchange = checkForm;
+      el.repeatSel.onchange = () => {
+        el.repeatCountRow.style.display = el.repeatSel.value === 'none' ? 'none' : 'flex';
+        updateRepeatInfo();
+        checkForm();
+      };
+      el.repeatCount.onchange = () => { updateRepeatInfo(); checkForm(); };
       checkForm();
+    }
+
+    // Обновление информации о повторяющихся бронях
+    function updateRepeatInfo() {
+      const repeatType = el.repeatSel.value;
+      if (repeatType === 'none' || !state.date) {
+        el.repeatInfo.textContent = '';
+        return;
+      }
+      
+      const count = Number(el.repeatCount.value);
+      const dates = generateRepeatDates(state.date, repeatType, count);
+      const weekendDates = dates.filter(d => isWeekendKey(d));
+      
+      if (weekendDates.length < count) {
+        el.repeatInfo.textContent = `⚠️ Некоторые даты выпадают на будни и будут пропущены. Будет создано ${weekendDates.length} из ${count} броней.`;
+        el.repeatInfo.style.background = '#fef3c7';
+        el.repeatInfo.style.borderColor = '#fde68a';
+      } else {
+        el.repeatInfo.textContent = `Будет создано ${count} броней: ${weekendDates.map(d => {
+          const [y, m, day] = d.split('-');
+          return `${day}.${m}`;
+        }).join(', ')}`;
+        el.repeatInfo.style.background = '#ecfdf5';
+        el.repeatInfo.style.borderColor = '#10b981';
+      }
     }
 
     function checkForm() {
@@ -303,32 +410,86 @@
         if (start >= b.end && start < b.end + BREAK) { el.msg.textContent = `Нужен перерыв 15 минут после ${fmt(b.start)}–${fmt(b.end)}.`; el.msg.className = 'msg error show'; return; }
         if (end <= b.start && end + BREAK > b.start) { el.msg.textContent = `Нужен перерыв 15 минут до ${fmt(b.start)}–${fmt(b.end)}.`; el.msg.className = 'msg error show'; return; }
       }
+      
+      // Проверка повторяющихся броней на конфликты
+      const repeatType = el.repeatSel.value;
+      if (repeatType !== 'none') {
+        const count = Number(el.repeatCount.value);
+        const dates = generateRepeatDates(state.date, repeatType, count);
+        for (const date of dates) {
+          if (!isWeekendKey(date)) continue; // пропускаем будни
+          if (date === state.date) continue; // текущий день уже проверен
+          
+          const otherBookings = state.bookings.filter(b => b.date === date);
+          for (const b of otherBookings) {
+            if (start < b.end && end > b.start) {
+              el.msg.textContent = `Конфликт на ${date}: пересечение с ${fmt(b.start)}–${fmt(b.end)}.`;
+              el.msg.className = 'msg error show'; return;
+            }
+          }
+        }
+      }
+      
       el.btn.disabled = false;
     }
 
     el.btn.onclick = async () => {
-      const b = { 
-        id: Date.now().toString(36), 
-        date: state.date, 
-        start: Number(el.startSel.value), 
-        end: Number(el.startSel.value) + Number(el.durSel.value), 
-        name: el.name.value.trim(), 
-        contact: el.contact.value.trim(), 
-        code: Math.random().toString(36).substring(2, 8).toUpperCase() 
-      };
+      const start = Number(el.startSel.value);
+      const dur = Number(el.durSel.value);
+      const end = start + dur;
+      const name = el.name.value.trim();
+      const contact = el.contact.value.trim();
+      const repeatType = el.repeatSel.value;
+      const count = Number(el.repeatCount.value);
+      
+      const seriesId = repeatType !== 'none' ? 'series_' + Date.now().toString(36) : null;
+      const code = generateCode();
+      
+      // Формируем список броней для создания
+      let dates = [state.date];
+      if (repeatType !== 'none') {
+        dates = generateRepeatDates(state.date, repeatType, count).filter(d => isWeekendKey(d));
+      }
+      
+      const bookings = dates.map(date => ({
+        id: Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+        date: date,
+        start: start,
+        end: end,
+        name: name,
+        contact: contact,
+        code: code,
+        series_id: seriesId
+      }));
       
       el.btn.textContent = 'Отправка...'; el.btn.disabled = true;
       
       try {
-        await createBooking(b); 
+        if (bookings.length === 1) {
+          await createBooking(bookings[0]);
+        } else {
+          await createBookingSeries(bookings);
+        }
         await loadData();
         
         // Сохраняем данные для кнопки "Отправить на почту"
-        lastBookingInfo = { date: state.date, start: b.start, end: b.end, code: b.code };
+        lastBookingInfo = { 
+          dates: dates, 
+          start: start, 
+          end: end, 
+          code: code,
+          isSeries: repeatType !== 'none',
+          repeatType: repeatType
+        };
         
-        el.codeVal.textContent = b.code; 
+        el.codeVal.textContent = code; 
         el.codeBox.style.display = 'block';
-        el.msg.textContent = 'Бронь создана!'; 
+        
+        if (repeatType !== 'none') {
+          el.msg.textContent = `Создано ${bookings.length} броней! Код серии: ${code}`; 
+        } else {
+          el.msg.textContent = 'Бронь создана!'; 
+        }
         el.msg.className = 'msg success show';
         
         renderCalendar(); 
@@ -353,14 +514,34 @@
     el.emailBtn.onclick = () => {
       if (!lastBookingInfo) return;
       
-      // Форматируем дату красиво для письма
-      const dObj = new Date(lastBookingInfo.date);
-      const dateStr = `${dObj.getDate()} ${MONTHS[dObj.getMonth()].toLowerCase()} ${dObj.getFullYear()}`;
+      const repeatLabel = {
+        'weekly': 'еженедельно',
+        'biweekly': 'каждые 2 недели',
+        'monthly': 'ежемесячно'
+      };
       
-      const subject = encodeURIComponent(`Бронирование кабинета 197: ${dateStr}`);
+      let datesStr = '';
+      if (lastBookingInfo.isSeries) {
+        datesStr = lastBookingInfo.dates.map(d => {
+          const [y, m, day] = d.split('-');
+          const dObj = new Date(y, m - 1, day);
+          return `${dObj.getDate()} ${MONTHS[dObj.getMonth()].toLowerCase()} ${dObj.getFullYear()}`;
+        }).join('\n');
+      } else {
+        const dObj = new Date(lastBookingInfo.dates[0]);
+        datesStr = `${dObj.getDate()} ${MONTHS[dObj.getMonth()].toLowerCase()} ${dObj.getFullYear()}`;
+      }
+      
+      const subject = encodeURIComponent(
+        lastBookingInfo.isSeries 
+          ? `Бронирование кабинета 197: серия броней (${lastBookingInfo.dates.length} шт.)`
+          : `Бронирование кабинета 197: ${datesStr}`
+      );
+      
       const body = encodeURIComponent(
         `Здравствуйте!\n\nВы забронировали кабинет 197.\n\n` +
-        `Дата: ${dateStr}\n` +
+        (lastBookingInfo.isSeries ? `Тип повторения: ${repeatLabel[lastBookingInfo.repeatType]}\n` : '') +
+        `Даты:\n${datesStr}\n\n` +
         `Время: с ${fmt(lastBookingInfo.start)} до ${fmt(lastBookingInfo.end)}\n` +
         `Код брони: ${lastBookingInfo.code}\n\n` +
         `Сохраните это письмо. Код нужен для отмены брони.`
@@ -370,29 +551,21 @@
     };
 
     let cancelId = null;
-    window.openModal = (id, name) => { cancelId = id; el.modalText.textContent = `Отмена брони (${name}). Введите код:`; el.modalInput.value = ''; el.modalMsg.className = 'msg error'; el.modal.classList.add('show'); };
+    let cancelSeriesId = null;
+    
+    window.openModal = (id, name, seriesId) => { 
+      cancelId = id; 
+      cancelSeriesId = seriesId;
+      const seriesNote = seriesId ? ' (серия)' : '';
+      el.modalText.textContent = `Отмена брони (${name})${seriesNote}. Введите код:`; 
+      el.modalInput.value = ''; 
+      el.modalMsg.className = 'msg error'; 
+      el.modal.classList.add('show'); 
+    };
+    
     el.modalClose.onclick = () => el.modal.classList.remove('show');
     el.modal.onclick = (e) => { if (e.target === el.modal) el.modal.classList.remove('show'); };
+    
     el.modalConfirm.onclick = async () => {
       const code = el.modalInput.value.trim().toUpperCase();
-      if (!code) { el.modalMsg.textContent = 'Введите код.'; el.modalMsg.className = 'msg error show'; return; }
-      el.modalConfirm.textContent = '...'; el.modalConfirm.disabled = true;
-      try { await deleteBooking(cancelId, code); await loadData(); el.modal.classList.remove('show'); renderCalendar(); renderDay(); }
-      catch (e) { el.modalMsg.textContent = e.message; el.modalMsg.className = 'msg error show'; }
-      finally { el.modalConfirm.textContent = 'Отменить'; el.modalConfirm.disabled = false; }
-    };
-
-    el.prev.onclick = () => { state.m--; if (state.m < 0) { state.m = 11; state.y--; } renderCalendar(); };
-    el.next.onclick = () => { state.m++; if (state.m > 11) { state.m = 0; state.y++; } renderCalendar(); };
-
-    (async () => {
-      renderCalendar(); await loadData();
-      if (!state.date) {
-        const now = new Date();
-        for(let i=0; i<7; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); if (isWeekend(d)) { state.date = getKey(d.getFullYear(), d.getMonth(), d.getDate()); break; } }
-      }
-      renderCalendar(); renderDay();
-    })();
-  </script>
-</body>
-</html>
+      if (!code) { el.modalMsg.textContent = 'Введите код.'; el.modalMsg.className = 'msg error show'; return;
