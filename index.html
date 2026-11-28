@@ -83,7 +83,7 @@
 <body>
   <header>
     <h1>Бронирование кабинета 197</h1>
-    <p>Доступно только по субботам и воскресеньям · 09:00–21:00</p>
+    <p>Доступно только по субботам и воскресеньям · 08:00–21:00</p>
   </header>
 
   <main>
@@ -190,14 +190,18 @@
     const SUPABASE_KEY = 'sb_publishable_VG-dBW79sG160FL1BGtbzQ_7pnoZ7uV';
     const HEADERS = { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' };
 
-    const DAY_START = 9 * 60, DAY_END = 21 * 60, SLOT_STEP = 15, BREAK = 15, MIN_DUR = 60, MAX_DUR = 8 * 60;
+    // Время работы: с 8:00 до 21:00
+    const DAY_START = 8 * 60; 
+    const DAY_END = 21 * 60; 
+    const SLOT_STEP = 15; 
+    const BREAK = 15; 
+    const MIN_DUR = 60; 
+    const MAX_DUR = 8 * 60;
     const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
     
-    // Безопасное состояние
     let state = { y: new Date().getFullYear(), m: new Date().getMonth(), date: null, bookings: [], error: null };
     let lastBookingInfo = null;
 
-    // Ссылки на DOM элементы
     const el = {
       days: document.getElementById('daysGrid'), title: document.getElementById('calendarTitle'),
       prev: document.getElementById('prevMonth'), next: document.getElementById('nextMonth'),
@@ -215,39 +219,13 @@
       modalClose: document.getElementById('cancelModalClose'), modalConfirm: document.getElementById('cancelModalConfirm')
     };
 
-    // Утилиты
     function fmt(mins) { return String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0'); }
     function getKey(y, m, d) { return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
     function isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
     function durationStr(mins) { const h = Math.floor(mins / 60), m = mins % 60; return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`; }
     function generateCode() { return Math.random().toString(36).substring(2, 8).toUpperCase(); }
 
-    // Генерация повторяющихся дат
-    function generateRepeatDates(baseDate, repeatType, count) {
-      const dates = [baseDate];
-      const [y, m, d] = baseDate.split('-').map(Number);
-      const base = new Date(y, m - 1, d);
-      
-      for (let i = 1; i < count; i++) {
-        let next = new Date(base);
-        if (repeatType === 'weekly') {
-          next.setDate(base.getDate() + 7 * i);
-        } else if (repeatType === 'biweekly') {
-          next.setDate(base.getDate() + 14 * i);
-        } else if (repeatType === 'monthly') {
-          next.setMonth(base.getMonth() + i);
-        }
-        dates.push(getKey(next.getFullYear(), next.getMonth(), next.getDate()));
-      }
-      return dates;
-    }
-
-    function isWeekendKey(dateKey) {
-      const [y, m, d] = dateKey.split('-').map(Number);
-      return isWeekend(new Date(y, m - 1, d));
-    }
-
-    // API запросы
+    // Загрузка данных
     async function loadData() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, { headers: HEADERS });
@@ -278,7 +256,7 @@
       await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, { method: 'DELETE', headers: HEADERS });
     }
 
-    // Рендеринг календаря
+    // Рендер календаря
     function renderCalendar() {
       el.title.textContent = `${MONTHS[state.m]} ${state.y}`;
       el.days.innerHTML = '';
@@ -315,7 +293,7 @@
       }
     }
 
-    // Рендеринг дня
+    // Рендер выбранного дня
     function renderDay() {
       if (!state.date) {
         el.dayInfoWrap.style.display = 'none';
@@ -353,7 +331,7 @@
         });
       }
 
-      // Свободные окна
+      // Свободные окна (учитываем перерыв)
       el.freeList.innerHTML = '';
       let currentStart = DAY_START, hasFree = false;
       dayBookings.forEach(b => {
@@ -375,14 +353,23 @@
       renderForm();
     }
 
-    // Рендеринг формы
+    // Рендер формы (исправлено заполнение списков)
     function renderForm() {
+      // Очистка
       el.startSel.innerHTML = '';
-      for (let m = DAY_START; m < DAY_END; m += SLOT_STEP) el.startSel.innerHTML += `<option value="${m}">${fmt(m)}</option>`;
       el.durSel.innerHTML = '';
-      for (let d = MIN_DUR; d <= MAX_DUR; d += SLOT_STEP) el.durSel.innerHTML += `<option value="${d}">${durationStr(d)}</option>`;
       
-      // Обновляем информацию о повторах при изменении полей
+      // Заполнение времени начала (с 8:00 до 20:45 с шагом 15 мин)
+      for (let m = DAY_START; m < DAY_END; m += SLOT_STEP) {
+        el.startSel.innerHTML += `<option value="${m}">${fmt(m)}</option>`;
+      }
+      
+      // Заполнение длительности (от 1 часа до 8 часов с шагом 15 мин)
+      for (let d = MIN_DUR; d <= MAX_DUR; d += SLOT_STEP) {
+        el.durSel.innerHTML += `<option value="${d}">${durationStr(d)}</option>`;
+      }
+      
+      // Обработчики
       el.repeatSel.onchange = () => {
         el.repeatCountRow.style.display = el.repeatSel.value === 'none' ? 'none' : 'flex';
         updateRepeatInfo();
@@ -393,6 +380,7 @@
       checkForm();
     }
 
+    // Информация о повторах
     function updateRepeatInfo() {
       const repeatType = el.repeatSel.value;
       if (repeatType === 'none' || !state.date) {
@@ -418,6 +406,32 @@
       }
     }
 
+    // Генерация повторяющихся дат
+    function generateRepeatDates(baseDate, repeatType, count) {
+      const dates = [baseDate];
+      const [y, m, d] = baseDate.split('-').map(Number);
+      const base = new Date(y, m - 1, d);
+      
+      for (let i = 1; i < count; i++) {
+        let next = new Date(base);
+        if (repeatType === 'weekly') {
+          next.setDate(base.getDate() + 7 * i);
+        } else if (repeatType === 'biweekly') {
+          next.setDate(base.getDate() + 14 * i);
+        } else if (repeatType === 'monthly') {
+          next.setMonth(base.getMonth() + i);
+        }
+        dates.push(getKey(next.getFullYear(), next.getMonth(), next.getDate()));
+      }
+      return dates;
+    }
+
+    function isWeekendKey(dateKey) {
+      const [y, m, d] = dateKey.split('-').map(Number);
+      return isWeekend(new Date(y, m - 1, d));
+    }
+
+    // Проверка формы
     function checkForm() {
       el.msg.className = 'msg'; 
       el.btn.disabled = true;
@@ -460,12 +474,13 @@
       el.btn.disabled = false;
     }
 
-    // Обработчики событий
+    // События
     el.name.oninput = checkForm; 
     el.contact.oninput = checkForm;
     el.startSel.onchange = checkForm; 
     el.durSel.onchange = checkForm;
 
+    // Создание брони
     el.btn.onclick = async () => {
       const start = Number(el.startSel.value);
       const dur = Number(el.durSel.value);
@@ -521,6 +536,7 @@
       }
     };
 
+    // Копирование и почта
     el.copyBtn.onclick = () => {
       const code = el.codeVal.textContent;
       navigator.clipboard.writeText(code).then(() => {
@@ -564,6 +580,7 @@
       window.location.href = `mailto:?subject=${subject}&body=${body}`;
     };
 
+    // Отмена
     let cancelId = null;
     window.openModal = (id, name) => { 
       cancelId = id; 
@@ -594,15 +611,10 @@
     el.prev.onclick = () => { state.m--; if (state.m < 0) { state.m = 11; state.y--; } renderCalendar(); };
     el.next.onclick = () => { state.m++; if (state.m > 11) { state.m = 0; state.y++; } renderCalendar(); };
 
-    // Инициализация при загрузке
+    // Старт
     (async () => {
-      // 1. Сначала рисуем календарь, чтобы интерфейс сразу появился
       renderCalendar(); 
-      
-      // 2. Загружаем данные
       await loadData();
-      
-      // 3. Выбираем ближайший выходной
       if (!state.date) {
         const now = new Date();
         for(let i=0; i<7; i++) { 
@@ -613,8 +625,6 @@
           } 
         }
       }
-      
-      // 4. Перерисовываем с учётом данных и выбранной даты
       renderCalendar(); 
       renderDay();
     })();
